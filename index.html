@@ -53,6 +53,11 @@ ol li .n{flex:none;background:var(--red);color:#fff;border-radius:8px;padding:0 
 .setup ol li{background:none;padding:2px 0;cursor:auto;border:0}
 .foot{font-size:13px;color:var(--mute);margin-top:16px}
 .foot button{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:0;font-size:13px}
+.kbox{background:var(--card);border:2px solid var(--yel);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.kbox .steps{list-style:decimal;padding-left:20px;display:block;font-size:14px;margin:0 0 10px}
+.kbox .steps li{background:none;border:0;padding:1px 0;cursor:auto}
+.kbox code{font-size:13px;overflow-wrap:anywhere}
+.ok{color:#1f8a5b;font-size:13px;font-weight:700}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -101,12 +106,24 @@ ol li .n{flex:none;background:var(--red);color:#fff;border-radius:8px;padding:0 
 <p class="hint">휴대폰 GPS로 지금 있는 곳 근처 맛집을 찾아요. 위치 사용을 허용해 주세요.</p>
 <div class="acts"><button class="btn go" id="nearGo" type="button">내 위치로 찾기</button></div>
 </div>
+<div class="kbox" id="kakaoBox" hidden>
+<b>카카오 확인 켜기</b>
+<p class="hint">카카오맵에 없는 곳(문 닫았을 가능성이 큰 곳)을 추천에서 빼려면 카카오 JavaScript 키가 필요해요. 무료예요.</p>
+<ol class="steps">
+<li><a href="https://developers.kakao.com/console/app" target="_blank" rel="noopener">카카오 개발자 콘솔</a>에서 애플리케이션을 추가해요.</li>
+<li>앱 설정 → <b>플랫폼 → Web</b>에 사이트 도메인 <code>https://onsang25.github.io</code>를 등록해요.</li>
+<li><b>카카오맵</b> 메뉴에서 사용 설정을 켜요.</li>
+<li>앱 키 중 <b>JavaScript 키</b>를 복사해 아래에 붙여넣어요.</li>
+</ol>
+<form id="kakaoForm" class="row"><input id="kakaoIn" placeholder="카카오 JavaScript 키 (32자리)" autocomplete="off" spellcheck="false" aria-label="카카오 JavaScript 키"><button class="btn go" type="submit">저장</button></form>
+<p class="status" id="kakaoMsg"></p>
+</div>
 <p class="status" id="status" aria-live="polite"></p>
 <div id="midBox"></div>
 <div id="pickBox" aria-live="polite"></div>
 <div class="acts" id="randWrap" hidden><button class="btn yel" id="rand" type="button">오늘 뭐 먹지?</button></div>
 <ol id="list"></ol>
-<p class="foot">평점은 구글 지도 기준이에요. 평점 4.5 이상이면서 리뷰가 20개 이상인 곳을 먼저 고르고, 부족하면 그다음으로 높은 곳을 채워요. <button type="button" id="resetKey">API 키 바꾸기</button> · 버전 v5</p>
+<p class="foot">평점은 구글 지도 기준이에요. 평점 4.5 이상이면서 리뷰가 20개 이상인 곳을 먼저 고르고, 부족하면 그다음으로 높은 곳을 채워요. 카카오맵에서 같은 위치에 같은 가게가 확인되지 않는 곳은 문을 닫았을 수 있어서 뺐어요. <button type="button" id="resetKey">구글 키 바꾸기</button> · <button type="button" id="resetKakao">카카오 키 바꾸기</button> · 버전 v6</p>
 </aside>
 </div>
 
@@ -117,7 +134,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const COLORS=['#2f6fd6','#2a9d6a','#8a4fd1','#e07b12','#e0569b','#14a3a3','#6d5f59','#b8261e'];
 const MIN_RATING=4.5,MIN_REVIEWS=20,MAX=10;
-let map,Place,Marker,Pin,markers=[],results=[],sel=null,tab='meet';
+let map,Place,Marker,Pin,markers=[],results=[],sel=null,tab='meet',kplaces=null,kakaoErr='';
 
 /* ---------- 키 설정 ---------- */
 function loadMaps(key){
@@ -127,6 +144,59 @@ function loadMaps(key){
 window.gm_authFailure=()=>{ls.set('gkey',null);$('app').hidden=true;$('setup').hidden=false;$('keyMsg').textContent='이 키로는 지도를 열 수 없어요. 키, 사용 설정한 API, 웹사이트 제한을 확인해 주세요.';$('keyMsg').className='status err'};
 $('keyForm').addEventListener('submit',e=>{e.preventDefault();const k=$('keyIn').value.trim();if(!/^AIza[\w-]{20,}$/.test(k)){$('keyMsg').textContent='AIza로 시작하는 키를 붙여넣어 주세요.';$('keyMsg').className='status err';return}ls.set('gkey',k);location.reload()});
 $('resetKey').addEventListener('click',()=>{ls.set('gkey',null);location.reload()});
+$('resetKakao').addEventListener('click',()=>{ls.set('kkey',null);location.reload()});
+$('kakaoForm').addEventListener('submit',e=>{e.preventDefault();const k=$('kakaoIn').value.trim();if(!/^[0-9a-f]{32}$/i.test(k)){$('kakaoMsg').textContent='JavaScript 키는 영문과 숫자 32자리예요. REST API 키나 네이티브 앱 키와 헷갈리지 않았는지 확인해 주세요.';$('kakaoMsg').className='status err';return}ls.set('kkey',k);location.reload()});
+
+/* ---------- 카카오 확인 ---------- */
+function loadKakao(key){
+  return new Promise((res,rej)=>{
+    const sc=document.createElement('script');
+    sc.src='https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&libraries=services&appkey='+encodeURIComponent(key);
+    sc.onload=()=>{try{kakao.maps.load(()=>{try{res(new kakao.maps.services.Places())}catch(e){rej(e)}})}catch(e){rej(e)}};
+    sc.onerror=()=>rej(Error('카카오 지도 스크립트를 불러오지 못했어요'));
+    document.head.append(sc);
+    setTimeout(()=>rej(Error('카카오 응답이 없어요')),12000);
+  });
+}
+function kakaoFail(msg){
+  kplaces=null;kakaoErr=msg;
+  $('kakaoBox').hidden=false;
+  $('kakaoMsg').textContent=msg+' 카카오 개발자 콘솔에서 도메인 https://onsang25.github.io 등록과 카카오맵 사용 설정을 확인하고, JavaScript 키가 맞는지 봐 주세요.';
+  $('kakaoMsg').className='status err';
+}
+const kSearch=(kw,lat,lng)=>new Promise(res=>{
+  kplaces.keywordSearch(kw,(data,st)=>res({data:data||[],st}),{location:new kakao.maps.LatLng(lat,lng),radius:500,size:15});
+});
+const norm=s=>String(s||'').toLowerCase().replace(/[\s\-_.,·'"’()（）\[\]&!~]/g,'');
+// 구글 가게와 같은 가게가 카카오에도 있는지: 300m 안 + 이름이 겹치면 같은 곳으로 봐요
+async function kakaoMatch(p){
+  const {lat,lng}=ll(p.location),name=nm(p);
+  const tokens=name.split(/\s+/).map(norm).filter(t=>t.length>=2);
+  const tries=[name];if(tokens[0]&&tokens[0]!==norm(name))tries.push(name.split(/\s+/)[0]);
+  let errs=0;
+  for(const kw of tries){
+    const {data,st}=await kSearch(kw,lat,lng);
+    if(st===kakao.maps.services.Status.ERROR){errs++;continue}
+    for(const d of data){
+      const dm=meters({lat,lng},{lat:+d.y,lng:+d.x});
+      if(dm>300)continue;
+      const kn=norm(d.place_name),gn=norm(name);
+      const kTok=d.place_name.split(/\s+/).map(norm).filter(t=>t.length>=2);
+      if(kn.includes(gn)||gn.includes(kn)||tokens.some(t=>kn.includes(t))||kTok.some(t=>gn.includes(t)))return {url:String(d.place_url||'').replace(/^http:/,'https:'),name:d.place_name};
+    }
+  }
+  if(errs===tries.length)throw Error('카카오 검색이 거부됐어요.');
+  return null;
+}
+async function verify(cands,need){
+  const out=[];let dropped=0,i=0;
+  while(out.length<need&&i<cands.length){
+    const batch=cands.slice(i,i+5);i+=5;
+    const ms=await Promise.all(batch.map(x=>kakaoMatch(x.p)));
+    batch.forEach((x,j)=>{if(ms[j]){x.k=ms[j];out.push(x)}else dropped++});
+  }
+  const res=out.slice(0,need);res.dropped=dropped;res.checked=true;return res;
+}
 
 async function init(){
   const key=ls.get('gkey',null);
@@ -140,6 +210,9 @@ async function init(){
     map=new Map($('map'),{center:{lat:37.5665,lng:126.978},zoom:12,mapId:'DEMO_MAP_ID',gestureHandling:'greedy',mapTypeControl:false,streetViewControl:false});
   }catch(e){status('지도를 불러오지 못했어요: '+e.message,true)}
   friendsUI();
+  const kk=ls.get('kkey',null);
+  if(!kk){$('kakaoBox').hidden=false}
+  else loadKakao(kk).then(p=>{kplaces=p},e=>kakaoFail(e.message));
 }
 
 /* ---------- 공통 ---------- */
@@ -193,8 +266,20 @@ async function findFood(center,radius=1000){
   const score=x=>{const r=x.p.rating||0,n=x.p.userRatingCount||0;return (r*n+4.0*30)/(n+30)};
   const top=near.filter(good).sort((a,b)=>score(b)-score(a));
   const rest=near.filter(x=>!good(x)&&x.p.rating).sort((a,b)=>score(b)-score(a));
-  return [...top,...rest].slice(0,MAX);
+  const cands=[...top,...rest];
+  if(kplaces){
+    status('카카오맵에서 영업 중인지 확인하는 중…');
+    try{return await verify(cands,MAX)}
+    catch(e){kakaoFail(e.message)}
+  }
+  const out=cands.slice(0,MAX);out.checked=false;return out;
 }
+function kakaoLink(x){
+  if(x.k&&/^https:\/\//.test(x.k.url))return x.k.url;
+  const {lat,lng}=ll(x.p.location);
+  return 'https://map.kakao.com/link/map/'+encodeURIComponent(nm(x.p).replace(/,/g,' '))+','+lat+','+lng;
+}
+function gu(p){const m=String(p.formattedAddress||'').match(/(\S+(?:구|군))\s/)||String(p.formattedAddress||'').match(/(\S+시)\s/);return m?m[1]+' ':''}
 function show(list,center,extra=[]){
   results=list;sel=null;$('pickBox').innerHTML='';
   clearMarkers();
@@ -208,10 +293,11 @@ function show(list,center,extra=[]){
     return `<li data-i="${i}"><h3 title="${esc(p.displayName)}"><span class="n">${i+1}</span>${esc(nm(p))}</h3>
 <div><span class="${good?'rate':'low'}">★ ${p.rating?p.rating.toFixed(1):'-'}</span> <span class="meta">리뷰 ${(p.userRatingCount||0).toLocaleString('ko-KR')}개 · ${esc(p.primaryTypeDisplayName||'음식점')} · ${fmtD(x.d)}</span></div>
 <div class="meta">${esc(p.formattedAddress||'').replace(/^대한민국\s*/,'')}</div>
-${x.friends?`<div class="meta">${x.friends}</div>`:''}
-<div class="links">${/^https:\/\//.test(p.googleMapsURI||'')?`<a href="${esc(p.googleMapsURI)}" target="_blank" rel="noopener">구글 지도</a>`:''}<a href="https://map.kakao.com/?q=${encodeURIComponent(nm(p))}" target="_blank" rel="noopener">카카오맵</a><a href="https://map.naver.com/p/search/${encodeURIComponent(nm(p))}" target="_blank" rel="noopener">네이버 지도</a></div></li>`}).join('');
+${x.friends?`<div class="meta">${x.friends}</div>`:''}${x.k?'<div class="ok">✓ 카카오맵에서 확인됨</div>':''}
+<div class="links">${/^https:\/\//.test(p.googleMapsURI||'')?`<a href="${esc(p.googleMapsURI)}" target="_blank" rel="noopener">구글 지도</a>`:''}<a href="${esc(kakaoLink(x))}" target="_blank" rel="noopener">카카오맵</a><a href="https://map.naver.com/p/search/${encodeURIComponent(gu(p)+nm(p))}" target="_blank" rel="noopener">네이버 지도</a></div></li>`}).join('');
   const nGood=list.filter(x=>(x.p.rating||0)>=MIN_RATING&&(x.p.userRatingCount||0)>=MIN_REVIEWS).length;
-  status(list.length?`평점 4.5 이상 ${nGood}곳${list.length>nGood?`, 그다음으로 높은 ${list.length-nGood}곳`:''}을 골랐어요.`:'근처에서 평점 있는 음식점을 찾지 못했어요. 다른 곳으로 검색해 보세요.',!list.length);
+  const extraMsg=list.checked?(list.dropped?` 카카오맵에서 확인되지 않은 ${list.dropped}곳은 뺐어요.`:' 모두 카카오맵에서 확인됐어요.'):' (카카오 확인이 꺼져 있어서 문 닫은 곳이 섞여 있을 수 있어요.)';
+  status(list.length?`평점 4.5 이상 ${nGood}곳${list.length>nGood?`, 그다음으로 높은 ${list.length-nGood}곳`:''}을 골랐어요.`+extraMsg:'근처에서 추천할 음식점을 찾지 못했어요. 다른 곳으로 검색해 보세요.'+(list.dropped?` (카카오맵에서 확인되지 않은 ${list.dropped}곳은 뺐어요.)`:''),!list.length);
 }
 function select(i){
   sel=i;document.querySelectorAll('#list li').forEach(li=>li.classList.toggle('on',+li.dataset.i===i));
@@ -268,7 +354,7 @@ $('meetGo').addEventListener('click',async()=>{
     extra.push({pos:center,glyph:'★',color:'#1d1512',title:'중간 지점',big:true});
     show(list,center,extra);
     const far=pts.map(p=>meters(p,center));
-    $('midBox').innerHTML=`<div class="mid"><b>중간 지점: ${esc(hub?hub.p.displayName:'지도의 ★ 위치')}</b><br>${qs.map((q,i)=>`${i+1}번(${esc(q)}) ${fmtD(far[i])}`).join(' · ')}<br><a href="https://map.kakao.com/?q=${encodeURIComponent(hub?hub.p.displayName:'')}" target="_blank" rel="noopener" style="color:inherit">카카오맵에서 보기</a></div>`;
+    $('midBox').innerHTML=`<div class="mid"><b>중간 지점: ${esc(hub?hub.p.displayName:'지도의 ★ 위치')}</b><br>${qs.map((q,i)=>`${i+1}번(${esc(q)}) ${fmtD(far[i])}`).join(' · ')}<br><a href="https://map.kakao.com/link/map/${encodeURIComponent((hub?hub.p.displayName:'중간 지점').replace(/,/g,' '))},${center.lat},${center.lng}" target="_blank" rel="noopener" style="color:inherit">카카오맵에서 보기</a></div>`;
   }catch(e){status('검색이 실패했어요. '+explain(e),true)}
   finally{$('meetGo').disabled=false}
 });
