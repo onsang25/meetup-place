@@ -87,9 +87,9 @@ ol li .n{flex:none;background:var(--red);color:#fff;border-radius:8px;padding:0 
 <aside>
 <div data-p="meet">
 <h2>친구들 출발지</h2>
-<p class="hint">역 이름이나 동네, 주소를 적어 주세요. 가운데 지점 근처에서 평점 높은 맛집을 찾아 드려요.</p>
+<p class="hint">역 이름이나 동네, 주소를 적어 주세요. 가운데 지점 근처에서 평점 높은 맛집을 찾아 드려요. 적은 출발지는 다음에 열 때도 남아 있어요.</p>
 <div id="friends"></div>
-<div class="acts"><button class="btn" id="addF" type="button">＋ 친구 추가</button><button class="btn go" id="meetGo" type="button">중간 지점 찾기</button></div>
+<div class="acts"><button class="btn" id="addF" type="button">＋ 친구 추가</button><button class="btn" id="clrF" type="button">모두 지우기</button><button class="btn go" id="meetGo" type="button">중간 지점 찾기</button></div>
 </div>
 <div data-p="area" hidden>
 <h2>동네 맛집 찾기</h2>
@@ -106,7 +106,7 @@ ol li .n{flex:none;background:var(--red);color:#fff;border-radius:8px;padding:0 
 <div id="pickBox" aria-live="polite"></div>
 <div class="acts" id="randWrap" hidden><button class="btn yel" id="rand" type="button">오늘 뭐 먹지?</button></div>
 <ol id="list"></ol>
-<p class="foot">평점은 구글 지도 기준이에요. 평점 4.5 이상이면서 리뷰가 20개 이상인 곳을 먼저 고르고, 부족하면 그다음으로 높은 곳을 채워요. <button type="button" id="resetKey">API 키 바꾸기</button></p>
+<p class="foot">평점은 구글 지도 기준이에요. 평점 4.5 이상이면서 리뷰가 20개 이상인 곳을 먼저 고르고, 부족하면 그다음으로 높은 곳을 채워요. <button type="button" id="resetKey">API 키 바꾸기</button> · 버전 v4</p>
 </aside>
 </div>
 
@@ -231,6 +231,7 @@ function friendsUI(){
 $('friends').addEventListener('input',e=>{const i=e.target.dataset.f;if(i!=null){friends[+i]=e.target.value;ls.set('friends',friends)}});
 $('friends').addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(x){friends.splice(+x.dataset.x,1);ls.set('friends',friends);friendsUI()}});
 $('friends').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.f!=null)$('meetGo').click()});
+$('clrF').addEventListener('click',()=>{friends=['',''];ls.set('friends',friends);friendsUI();$('midBox').innerHTML='';$('pickBox').innerHTML='';$('list').innerHTML='';$('randWrap').hidden=true;status('');if(map)clearMarkers();document.querySelector('[data-f="0"]').focus()});
 $('addF').addEventListener('click',()=>{if(friends.length>=8)return;friends.push('');friendsUI();document.querySelector(`[data-f="${friends.length-1}"]`).focus()});
 $('meetGo').addEventListener('click',async()=>{
   if(!Place)return;
