@@ -123,7 +123,7 @@ ol li .n{flex:none;background:var(--red);color:#fff;border-radius:8px;padding:0 
 <div id="pickBox" aria-live="polite"></div>
 <div class="acts" id="randWrap" hidden><button class="btn yel" id="rand" type="button">오늘 뭐 먹지?</button></div>
 <ol id="list"></ol>
-<p class="foot">평점은 구글 지도 기준이에요. 평점 4.5 이상이면서 리뷰가 20개 이상인 곳을 먼저 고르고, 부족하면 그다음으로 높은 곳을 채워요. 카카오맵에서 같은 위치에 같은 가게가 확인되지 않는 곳은 문을 닫았을 수 있어서 뺐어요. <button type="button" id="resetKey">구글 키 바꾸기</button> · <button type="button" id="resetKakao">카카오 키 바꾸기</button> · 버전 v6</p>
+<p class="foot">평점은 구글 지도 기준이에요. 평점 4.5 이상이면서 리뷰가 20개 이상인 곳을 먼저 고르고, 부족하면 그다음으로 높은 곳을 채워요. 카카오맵에서 같은 위치에 같은 가게가 확인되지 않는 곳은 문을 닫았을 수 있어서 뺐어요. <button type="button" id="resetKey">구글 키 바꾸기</button> · <button type="button" id="resetKakao">카카오 키 바꾸기</button> · <span id="useInfo"></span> · 버전 v7</p>
 </aside>
 </div>
 
@@ -133,7 +133,7 @@ const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const COLORS=['#2f6fd6','#2a9d6a','#8a4fd1','#e07b12','#e0569b','#14a3a3','#6d5f59','#b8261e'];
-const MIN_RATING=4.5,MIN_REVIEWS=20,MAX=10;
+const MIN_RATING=4.5,MIN_REVIEWS=20,MAX=10,DAILY_LIMIT=120;
 let map,Place,Marker,Pin,markers=[],results=[],sel=null,tab='meet',kplaces=null,kakaoErr='';
 
 /* ---------- 키 설정 ---------- */
@@ -209,7 +209,7 @@ async function init(){
     ({AdvancedMarkerElement:Marker,PinElement:Pin}=await google.maps.importLibrary('marker'));
     map=new Map($('map'),{center:{lat:37.5665,lng:126.978},zoom:12,mapId:'DEMO_MAP_ID',gestureHandling:'greedy',mapTypeControl:false,streetViewControl:false});
   }catch(e){status('지도를 불러오지 못했어요: '+e.message,true)}
-  friendsUI();
+  friendsUI();usageUI();
   const kk=ls.get('kkey',null);
   if(!kk){$('kakaoBox').hidden=false}
   else loadKakao(kk).then(p=>{kplaces=p},e=>kakaoFail(e.message));
@@ -218,6 +218,7 @@ async function init(){
 /* ---------- 공통 ---------- */
 function explain(e){
   const m=String(e&&e.message||e||'');
+  if(m==='LIMIT')return `이 기기에서 오늘 쓸 수 있는 구글 검색 요청(${DAILY_LIMIT}번)을 다 썼어요. 요금이 많이 나오지 않게 막아 둔 거예요. 내일 다시 써 주세요. 오늘 이미 찾아본 곳은 다시 검색하면 저장된 결과로 보여 줘요.`;
   let hint='';
   if(/SERVICE_BLOCKED|not been used|disabled|has not been enabled/i.test(m))hint='Places API (New)가 이 프로젝트에서 켜져 있지 않거나, 키의 API 제한 목록에 빠져 있어요.';
   else if(/referer|referrer/i.test(m))hint='키의 웹사이트 제한 주소가 이 페이지 주소와 맞지 않아요.';
@@ -226,7 +227,23 @@ function explain(e){
   else if(/quota|RESOURCE_EXHAUSTED|429/i.test(m))hint='오늘 사용량 한도에 걸렸어요.';
   return (hint?hint+' ':'')+'(구글 응답: '+m.slice(0,300)+')';
 }
-const searchText=req=>(Place.searchByText||Place.searchText).call(Place,req);
+/* ---------- 구글 사용량 관리: 하루 요청 수 제한 + 결과 재사용 ---------- */
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+function usage(){const u=ls.get('gUse',{});return u.d===today()?u:{d:today(),n:0}}
+function usageUI(){const el=$('useInfo');if(el)el.textContent=`오늘 구글 검색 요청 ${usage().n}/${DAILY_LIMIT}`}
+async function searchText(req){
+  const u=usage();
+  if(u.n>=DAILY_LIMIT)throw Error('LIMIT');
+  u.n++;ls.set('gUse',u);usageUI();
+  return (Place.searchByText||Place.searchText).call(Place,req);
+}
+// 구글 장소를 저장할 수 있는 보통 객체로 바꿔요
+const plain=p=>({id:p.id,displayName:p.displayName,location:ll(p.location),rating:p.rating??null,userRatingCount:p.userRatingCount??0,formattedAddress:p.formattedAddress||'',primaryTypeDisplayName:p.primaryTypeDisplayName||'',googleMapsURI:p.googleMapsURI||'',businessStatus:p.businessStatus||''});
+function cacheGet(k,maxMs){const c=ls.get('c:'+k,null);return c&&Date.now()-c.t<maxMs?c.v:null}
+function cacheSet(k,v){ls.set('c:'+k,{t:Date.now(),v});
+  // 오래된 저장 결과 정리
+  try{for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith('c:')){const c=JSON.parse(localStorage.getItem(key));if(!c||Date.now()-c.t>30*864e5)localStorage.removeItem(key)}}}catch{}}
+const DAY=864e5;
 function status(t,err){$('status').textContent=t;$('status').className='status'+(err?' err':'')}
 function clearMarkers(){markers.forEach(m=>m.map=null);markers=[]}
 function addMarker(pos,{label,color='#d9342b',title,glyph,big,onClick}){
@@ -250,14 +267,21 @@ function nm(p){
 const FIELDS=['id','displayName','location','rating','userRatingCount','formattedAddress','primaryTypeDisplayName','googleMapsURI','priceLevel','businessStatus'];
 
 async function geocode(q){
-  const {places}=await searchText({textQuery:q,fields:['displayName','location','formattedAddress'],maxResultCount:1,language:'ko',region:'kr'});
-  return places[0]||null;
+  const key='g:'+q.replace(/\s+/g,' ').trim();
+  const hit=cacheGet(key,30*DAY);if(hit)return hit;
+  const {places}=await searchText({textQuery:q,fields:['displayName','location'],maxResultCount:1,language:'ko',region:'kr'});
+  const v=places[0]?{displayName:places[0].displayName,location:ll(places[0].location)}:null;
+  if(v)cacheSet(key,v);
+  return v;
 }
 async function findFood(center,radius=1000){
-  const reqs=['맛집','음식점'].map(q=>searchText({textQuery:q,fields:FIELDS,locationBias:{center,radius},maxResultCount:20,language:'ko',region:'kr'}).then(r=>r.places,e=>({err:e})));
-  const res=await Promise.all(reqs);
-  if(res.every(r=>r.err))throw res[0].err;
-  const all=res.filter(r=>!r.err).flat();
+  // 같은 곳(약 100m 안)을 하루 안에 다시 찾으면 구글에 다시 묻지 않아요
+  const key=`f:${center.lat.toFixed(3)},${center.lng.toFixed(3)},${radius}`;
+  let all=cacheGet(key,DAY);
+  if(!all){
+    const r=await searchText({textQuery:'맛집',fields:FIELDS,locationBias:{center,radius},maxResultCount:20,language:'ko',region:'kr'});
+    all=r.places.map(plain);cacheSet(key,all);
+  }
   const seen=new Map();
   for(const p of all)if(!seen.has(p.id)&&p.location&&p.businessStatus!=='CLOSED_PERMANENTLY'&&p.businessStatus!=='CLOSED_TEMPORARILY')seen.set(p.id,p);
   const near=[...seen.values()].map(p=>({p,d:meters(center,p.location)})).filter(x=>x.d<=radius*1.6);
@@ -344,7 +368,9 @@ $('meetGo').addEventListener('click',async()=>{
     const mid={lat:Math.atan2(z,Math.hypot(x,y))/t,lng:Math.atan2(y,x)/t};
     status('중간 지점 근처 역을 찾는 중…');
     let hub=null;
-    try{const {places}=await searchText({textQuery:'지하철역',fields:['displayName','location'],locationBias:{center:mid,radius:2000},maxResultCount:5,language:'ko',region:'kr'});
+    try{const hk=`h:${mid.lat.toFixed(3)},${mid.lng.toFixed(3)}`;
+      let places=cacheGet(hk,30*DAY);
+      if(!places){places=(await searchText({textQuery:'지하철역',fields:['displayName','location'],locationBias:{center:mid,radius:2000},maxResultCount:5,language:'ko',region:'kr'})).places.map(p=>({displayName:p.displayName,location:ll(p.location)}));cacheSet(hk,places)}
       hub=places.map(p=>({p,d:meters(mid,p.location)})).sort((a,b)=>a.d-b.d)[0];if(hub&&hub.d>3000)hub=null}catch{}
     const center=hub?ll(hub.p.location):mid;
     status('평점 높은 맛집을 고르는 중…');
