@@ -106,7 +106,7 @@ ol li .n{flex:none;background:var(--red);color:#fff;border-radius:8px;padding:0 
 <div id="pickBox" aria-live="polite"></div>
 <div class="acts" id="randWrap" hidden><button class="btn yel" id="rand" type="button">오늘 뭐 먹지?</button></div>
 <ol id="list"></ol>
-<p class="foot">평점은 구글 지도 기준이에요. 평점 4.5 이상이면서 리뷰가 20개 이상인 곳을 먼저 고르고, 부족하면 그다음으로 높은 곳을 채워요. <button type="button" id="resetKey">API 키 바꾸기</button> · 버전 v4</p>
+<p class="foot">평점은 구글 지도 기준이에요. 평점 4.5 이상이면서 리뷰가 20개 이상인 곳을 먼저 고르고, 부족하면 그다음으로 높은 곳을 채워요. <button type="button" id="resetKey">API 키 바꾸기</button> · 버전 v5</p>
 </aside>
 </div>
 
@@ -165,6 +165,15 @@ function addMarker(pos,{label,color='#d9342b',title,glyph,big,onClick}){
 const ll=p=>({lat:typeof p.lat==='function'?p.lat():p.lat,lng:typeof p.lng==='function'?p.lng():p.lng});
 function meters(a,b){a=ll(a);b=ll(b);const R=6371000,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lng-a.lng)*t,x=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 const fmtD=m=>m<1000?Math.round(m/10)*10+'m':(m/1000).toFixed(1)+'km';
+// 가게 이름에 붙은 홍보 문구 정리: "용산 맛집 육몽 용산직영점 | Yongsan BBQ | 龍山…" → "육몽 용산직영점"
+function nm(p){
+  const raw=String(p.displayName||'').trim();
+  const parts=raw.split(/\s*[|｜]\s*/).filter(Boolean);
+  let s=(parts.find(x=>/[가-힣]/.test(x))||parts[0]||'').replace(/^[\[【(][^\]】)]*[\]】)]\s*/,'').trim();
+  const t=s.replace(/^\S+\s*맛집\s+/,'').trim();
+  if(t.length>=2)s=t;
+  return s||raw;
+}
 const FIELDS=['id','displayName','location','rating','userRatingCount','formattedAddress','primaryTypeDisplayName','googleMapsURI','priceLevel','businessStatus'];
 
 async function geocode(q){
@@ -191,16 +200,16 @@ function show(list,center,extra=[]){
   clearMarkers();
   const b=new google.maps.LatLngBounds();
   extra.forEach(x=>{addMarker(x.pos,x);b.extend(x.pos)});
-  list.forEach((x,i)=>{x.m=addMarker(x.p.location,{label:String(i+1),title:x.p.displayName,onClick:()=>select(i)});b.extend(x.p.location)});
+  list.forEach((x,i)=>{x.m=addMarker(x.p.location,{label:String(i+1),title:nm(x.p),onClick:()=>select(i)});b.extend(x.p.location)});
   if(center)b.extend(center);
   if(!b.isEmpty())map.fitBounds(b,60);
   $('randWrap').hidden=!list.length;
   $('list').innerHTML=list.map((x,i)=>{const p=x.p,good=(p.rating||0)>=MIN_RATING&&(p.userRatingCount||0)>=MIN_REVIEWS;
-    return `<li data-i="${i}"><h3><span class="n">${i+1}</span>${esc(p.displayName)}</h3>
+    return `<li data-i="${i}"><h3 title="${esc(p.displayName)}"><span class="n">${i+1}</span>${esc(nm(p))}</h3>
 <div><span class="${good?'rate':'low'}">★ ${p.rating?p.rating.toFixed(1):'-'}</span> <span class="meta">리뷰 ${(p.userRatingCount||0).toLocaleString('ko-KR')}개 · ${esc(p.primaryTypeDisplayName||'음식점')} · ${fmtD(x.d)}</span></div>
 <div class="meta">${esc(p.formattedAddress||'').replace(/^대한민국\s*/,'')}</div>
 ${x.friends?`<div class="meta">${x.friends}</div>`:''}
-<div class="links">${/^https:\/\//.test(p.googleMapsURI||'')?`<a href="${esc(p.googleMapsURI)}" target="_blank" rel="noopener">구글 지도</a>`:''}<a href="https://map.kakao.com/?q=${encodeURIComponent(p.displayName)}" target="_blank" rel="noopener">카카오맵</a><a href="https://map.naver.com/p/search/${encodeURIComponent(p.displayName)}" target="_blank" rel="noopener">네이버 지도</a></div></li>`}).join('');
+<div class="links">${/^https:\/\//.test(p.googleMapsURI||'')?`<a href="${esc(p.googleMapsURI)}" target="_blank" rel="noopener">구글 지도</a>`:''}<a href="https://map.kakao.com/?q=${encodeURIComponent(nm(p))}" target="_blank" rel="noopener">카카오맵</a><a href="https://map.naver.com/p/search/${encodeURIComponent(nm(p))}" target="_blank" rel="noopener">네이버 지도</a></div></li>`}).join('');
   const nGood=list.filter(x=>(x.p.rating||0)>=MIN_RATING&&(x.p.userRatingCount||0)>=MIN_REVIEWS).length;
   status(list.length?`평점 4.5 이상 ${nGood}곳${list.length>nGood?`, 그다음으로 높은 ${list.length-nGood}곳`:''}을 골랐어요.`:'근처에서 평점 있는 음식점을 찾지 못했어요. 다른 곳으로 검색해 보세요.',!list.length);
 }
@@ -212,7 +221,7 @@ function select(i){
 $('list').addEventListener('click',e=>{if(e.target.closest('a'))return;const li=e.target.closest('li[data-i]');if(li)select(+li.dataset.i)});
 $('rand').addEventListener('click',()=>{
   if(!results.length)return;const i=Math.floor(Math.random()*results.length),p=results[i].p;
-  $('pickBox').innerHTML=`<div class="pick">오늘은 여기 어때요?<br><b>${esc(p.displayName)}</b><br>★ ${p.rating?.toFixed(1)??'-'} · ${esc(p.primaryTypeDisplayName||'음식점')}</div>`;
+  $('pickBox').innerHTML=`<div class="pick">오늘은 여기 어때요?<br><b>${esc(nm(p))}</b><br>★ ${p.rating?.toFixed(1)??'-'} · ${esc(p.primaryTypeDisplayName||'음식점')}</div>`;
   select(i);
 });
 
