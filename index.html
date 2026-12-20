@@ -110,10 +110,10 @@ ol li .n{flex:none;background:var(--red);color:#fff;border-radius:8px;padding:0 
 <b>카카오 확인 켜기</b>
 <p class="hint">카카오맵에 없는 곳(문 닫았을 가능성이 큰 곳)을 추천에서 빼려면 카카오 JavaScript 키가 필요해요. 무료예요.</p>
 <ol class="steps">
-<li><a href="https://developers.kakao.com/console/app" target="_blank" rel="noopener">카카오 개발자 콘솔</a>에서 애플리케이션을 추가해요.</li>
-<li>앱 설정 → <b>플랫폼 → Web</b>에 사이트 도메인 <code>https://onsang25.github.io</code>를 등록해요.</li>
+<li><a href="https://developers.kakao.com/console/app" target="_blank" rel="noopener">카카오 개발자 콘솔</a>에서 앱을 골라요. 카카오맵 무료 사용량은 계정당 앱 하나에만 있으니, 이미 카카오맵을 쓰는 앱이 있으면 그 앱을 써요.</li>
+<li>앱 → <b>플랫폼 키 → JavaScript 키</b>의 <b>JavaScript SDK 도메인</b>에 <code>https://onsang25.github.io</code>를 추가해요.</li>
 <li><b>카카오맵</b> 메뉴에서 사용 설정을 켜요.</li>
-<li>앱 키 중 <b>JavaScript 키</b>를 복사해 아래에 붙여넣어요.</li>
+<li>같은 화면의 <b>JavaScript 키</b>를 복사해 아래에 붙여넣어요.</li>
 </ol>
 <form id="kakaoForm" class="row"><input id="kakaoIn" placeholder="카카오 JavaScript 키 (32자리)" autocomplete="off" spellcheck="false" aria-label="카카오 JavaScript 키"><button class="btn go" type="submit">저장</button></form>
 <p class="status" id="kakaoMsg"></p>
@@ -161,7 +161,7 @@ function loadKakao(key){
 function kakaoFail(msg){
   kplaces=null;kakaoErr=msg;
   $('kakaoBox').hidden=false;
-  $('kakaoMsg').textContent=msg+' 카카오 개발자 콘솔에서 도메인 https://onsang25.github.io 등록과 카카오맵 사용 설정을 확인하고, JavaScript 키가 맞는지 봐 주세요.';
+  $('kakaoMsg').textContent=msg+' 카카오 개발자 콘솔의 플랫폼 키 → JavaScript 키 → JavaScript SDK 도메인에 https://onsang25.github.io 등록과 카카오맵 사용 설정을 확인하고, JavaScript 키가 맞는지 봐 주세요.';
   $('kakaoMsg').className='status err';
 }
 const kSearch=(kw,lat,lng)=>new Promise(res=>{

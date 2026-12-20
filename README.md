@@ -28,10 +28,10 @@
 
 ## 준비: 카카오 JavaScript 키 (카카오 확인용, 무료)
 
-1. [카카오 개발자 콘솔](https://developers.kakao.com/console/app)에서 애플리케이션을 추가해요.
-2. 앱 설정 → **플랫폼 → Web**에 사이트 도메인 `https://onsang25.github.io`를 등록해요.
+1. [카카오 개발자 콘솔](https://developers.kakao.com/console/app)에서 앱을 골라요. 카카오맵 무료 사용량은 계정당 앱 하나에만 있으니, 이미 카카오맵을 쓰는 앱이 있으면 그 앱을 써요.
+2. 앱 → **플랫폼 키 → JavaScript 키**의 **JavaScript SDK 도메인**에 `https://onsang25.github.io`를 추가해요. ("제품 링크 관리"의 웹 도메인이 아니에요.)
 3. **카카오맵** 메뉴에서 사용 설정을 켜요.
-4. **앱 키** 중 **JavaScript 키**를 복사해서 앱의 '카카오 확인 켜기' 칸에 붙여넣어요.
+4. 같은 화면의 **JavaScript 키**를 복사해서 앱의 '카카오 확인 켜기' 칸에 붙여넣어요.
 
 키가 없어도 앱은 돌아가지만, 그때는 문 닫은 곳이 섞여 있을 수 있어요.
 
