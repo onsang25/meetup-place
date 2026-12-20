@@ -153,6 +153,7 @@ function explain(e){
   else if(/quota|RESOURCE_EXHAUSTED|429/i.test(m))hint='오늘 사용량 한도에 걸렸어요.';
   return (hint?hint+' ':'')+'(구글 응답: '+m.slice(0,300)+')';
 }
+const searchText=req=>(Place.searchByText||Place.searchText).call(Place,req);
 function status(t,err){$('status').textContent=t;$('status').className='status'+(err?' err':'')}
 function clearMarkers(){markers.forEach(m=>m.map=null);markers=[]}
 function addMarker(pos,{label,color='#d9342b',title,glyph,big,onClick}){
@@ -167,11 +168,11 @@ const fmtD=m=>m<1000?Math.round(m/10)*10+'m':(m/1000).toFixed(1)+'km';
 const FIELDS=['id','displayName','location','rating','userRatingCount','formattedAddress','primaryTypeDisplayName','googleMapsURI','priceLevel','businessStatus'];
 
 async function geocode(q){
-  const {places}=await Place.searchText({textQuery:q,fields:['displayName','location','formattedAddress'],maxResultCount:1,language:'ko',region:'kr'});
+  const {places}=await searchText({textQuery:q,fields:['displayName','location','formattedAddress'],maxResultCount:1,language:'ko',region:'kr'});
   return places[0]||null;
 }
 async function findFood(center,radius=1000){
-  const reqs=['맛집','음식점'].map(q=>Place.searchText({textQuery:q,fields:FIELDS,locationBias:{center,radius},maxResultCount:20,language:'ko',region:'kr'}).then(r=>r.places,e=>({err:e})));
+  const reqs=['맛집','음식점'].map(q=>searchText({textQuery:q,fields:FIELDS,locationBias:{center,radius},maxResultCount:20,language:'ko',region:'kr'}).then(r=>r.places,e=>({err:e})));
   const res=await Promise.all(reqs);
   if(res.every(r=>r.err))throw res[0].err;
   const all=res.filter(r=>!r.err).flat();
@@ -247,7 +248,7 @@ $('meetGo').addEventListener('click',async()=>{
     const mid={lat:Math.atan2(z,Math.hypot(x,y))/t,lng:Math.atan2(y,x)/t};
     status('중간 지점 근처 역을 찾는 중…');
     let hub=null;
-    try{const {places}=await Place.searchText({textQuery:'지하철역',fields:['displayName','location'],locationBias:{center:mid,radius:2000},maxResultCount:5,language:'ko',region:'kr'});
+    try{const {places}=await searchText({textQuery:'지하철역',fields:['displayName','location'],locationBias:{center:mid,radius:2000},maxResultCount:5,language:'ko',region:'kr'});
       hub=places.map(p=>({p,d:meters(mid,p.location)})).sort((a,b)=>a.d-b.d)[0];if(hub&&hub.d>3000)hub=null}catch{}
     const center=hub?ll(hub.p.location):mid;
     status('평점 높은 맛집을 고르는 중…');
