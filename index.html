@@ -143,6 +143,16 @@ async function init(){
 }
 
 /* ---------- 공통 ---------- */
+function explain(e){
+  const m=String(e&&e.message||e||'');
+  let hint='';
+  if(/SERVICE_BLOCKED|not been used|disabled|has not been enabled/i.test(m))hint='Places API (New)가 이 프로젝트에서 켜져 있지 않거나, 키의 API 제한 목록에 빠져 있어요.';
+  else if(/referer|referrer/i.test(m))hint='키의 웹사이트 제한 주소가 이 페이지 주소와 맞지 않아요.';
+  else if(/billing|BILLING/i.test(m))hint='이 프로젝트에 결제 계정이 연결되어 있지 않아요.';
+  else if(/PERMISSION_DENIED|REQUEST_DENIED|403/i.test(m))hint='키가 Places API (New)를 쓸 권한이 없어요. 키의 API 제한 목록에 Places API (New)가 있는지 확인해 주세요.';
+  else if(/quota|RESOURCE_EXHAUSTED|429/i.test(m))hint='오늘 사용량 한도에 걸렸어요.';
+  return (hint?hint+' ':'')+'(구글 응답: '+m.slice(0,300)+')';
+}
 function status(t,err){$('status').textContent=t;$('status').className='status'+(err?' err':'')}
 function clearMarkers(){markers.forEach(m=>m.map=null);markers=[]}
 function addMarker(pos,{label,color='#d9342b',title,glyph,big,onClick}){
@@ -161,8 +171,10 @@ async function geocode(q){
   return places[0]||null;
 }
 async function findFood(center,radius=1000){
-  const reqs=['맛집','음식점'].map(q=>Place.searchText({textQuery:q,fields:FIELDS,locationBias:{center,radius},maxResultCount:20,language:'ko',region:'kr'}).then(r=>r.places).catch(()=>[]));
-  const all=(await Promise.all(reqs)).flat();
+  const reqs=['맛집','음식점'].map(q=>Place.searchText({textQuery:q,fields:FIELDS,locationBias:{center,radius},maxResultCount:20,language:'ko',region:'kr'}).then(r=>r.places,e=>({err:e})));
+  const res=await Promise.all(reqs);
+  if(res.every(r=>r.err))throw res[0].err;
+  const all=res.filter(r=>!r.err).flat();
   const seen=new Map();
   for(const p of all)if(!seen.has(p.id)&&p.location&&p.businessStatus!=='CLOSED_PERMANENTLY'&&p.businessStatus!=='CLOSED_TEMPORARILY')seen.set(p.id,p);
   const near=[...seen.values()].map(p=>({p,d:meters(center,p.location)})).filter(x=>x.d<=radius*1.6);
@@ -225,7 +237,7 @@ $('meetGo').addEventListener('click',async()=>{
   if(qs.length<2){status('출발지를 두 곳 이상 적어 주세요.',true);return}
   $('meetGo').disabled=true;status('출발지 위치를 찾는 중…');$('midBox').innerHTML='';$('list').innerHTML='';
   try{
-    const geo=await Promise.all(qs.map(q=>geocode(q).catch(()=>null)));
+    const geo=await Promise.all(qs.map(q=>geocode(q)));
     const bad=qs.filter((q,i)=>!geo[i]);
     if(bad.length){status(`위치를 찾지 못했어요: ${bad.join(', ')}`,true);return}
     const pts=geo.map(g=>ll(g.location));
@@ -246,7 +258,7 @@ $('meetGo').addEventListener('click',async()=>{
     show(list,center,extra);
     const far=pts.map(p=>meters(p,center));
     $('midBox').innerHTML=`<div class="mid"><b>중간 지점: ${esc(hub?hub.p.displayName:'지도의 ★ 위치')}</b><br>${qs.map((q,i)=>`${i+1}번(${esc(q)}) ${fmtD(far[i])}`).join(' · ')}<br><a href="https://map.kakao.com/?q=${encodeURIComponent(hub?hub.p.displayName:'')}" target="_blank" rel="noopener" style="color:inherit">카카오맵에서 보기</a></div>`;
-  }catch(e){status('검색 중 문제가 생겼어요: '+e.message,true)}
+  }catch(e){status('검색이 실패했어요. '+explain(e),true)}
   finally{$('meetGo').disabled=false}
 });
 
@@ -258,7 +270,7 @@ $('areaForm').addEventListener('submit',async e=>{
   try{const g=await geocode(q);if(!g){status('그 동네를 찾지 못했어요.',true);return}
     status('평점 높은 맛집을 고르는 중…');const c=ll(g.location);
     show(await findFood(c,1000),c,[{pos:c,glyph:'★',color:'#1d1512',title:q}]);
-  }catch(e){status('검색 중 문제가 생겼어요: '+e.message,true)}
+  }catch(e){status('검색이 실패했어요. '+explain(e),true)}
 });
 
 /* ---------- 내 주변 ---------- */
@@ -269,7 +281,7 @@ $('nearGo').addEventListener('click',()=>{
   navigator.geolocation.getCurrentPosition(async pos=>{
     const c={lat:pos.coords.latitude,lng:pos.coords.longitude};
     status('평점 높은 맛집을 고르는 중…');
-    try{show(await findFood(c,800),c,[{pos:c,glyph:'나',color:'#2f6fd6',title:'내 위치',big:true}])}catch(e){status('검색 중 문제가 생겼어요: '+e.message,true)}
+    try{show(await findFood(c,800),c,[{pos:c,glyph:'나',color:'#2f6fd6',title:'내 위치',big:true}])}catch(e){status('검색이 실패했어요. '+explain(e),true)}
   },err=>status(err.code===1?'위치 사용이 거부됐어요. 브라우저 설정에서 이 사이트의 위치 권한을 허용해 주세요.':'위치를 확인하지 못했어요. 잠시 뒤 다시 해 주세요.',true),{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
 });
 
